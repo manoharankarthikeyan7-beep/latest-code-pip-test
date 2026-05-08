@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { useMsal, AuthenticatedTemplate, UnauthenticatedTemplate } from "@azure/msal-react";
 import { loginRequest } from "./authConfig";
 
@@ -20,7 +20,7 @@ const PipelineWizard = () => {
         repoId: '', repoName: '', branch: '', yamlPath: '', name: '' 
     });
 
-    // SECURITY FIX: Centralized session timeout logic
+    // Logout after 10 mins of inactivity
     useEffect(() => {
         const timeoutLimit = 10 * 60 * 1000;
         const timer = setTimeout(() => {
@@ -49,7 +49,6 @@ const PipelineWizard = () => {
         })
     };
 
-    // SECURITY FIX: Added Regex to block dangerous shell characters (; , & , |)
     const handleNameChange = (val) => {
         setFormData(prev => ({ ...prev, name: val }));
         const dangerousChars = /[;&|<>]/;
@@ -68,7 +67,6 @@ const PipelineWizard = () => {
     };
 
     useEffect(() => {
-        // SECURITY FIX: AbortController prevents race conditions if user toggles tabs fast
         const controller = new AbortController();
         
         const fetchRepos = async () => {
@@ -76,7 +74,9 @@ const PipelineWizard = () => {
             setStatus("Loading repositories..."); 
             try {
                 const tokenResponse = await instance.acquireTokenSilent({ ...loginRequest, account: accounts[0] });
-                const endpoint = sourceType === "azure" ? "/api/repos" : "/api/github/repos";
+                
+                // ADJUSTMENT: Use relative path so it works with any subpath
+                const endpoint = sourceType === "azure" ? "api/repos" : "api/github/repos";
                 
                 const res = await fetch(endpoint, { 
                     headers: { "Authorization": `Bearer ${tokenResponse.accessToken}` },
@@ -92,26 +92,26 @@ const PipelineWizard = () => {
                 }
             } catch (err) { 
                 if (err.name !== 'AbortError') {
-                    console.error("Fetch error:", err);
                     setStatus("Error connecting to backend.");
                 }
             }
         };
 
         if (accounts.length > 0) fetchRepos();
-        return () => controller.abort(); // Cleanup
+        return () => controller.abort();
     }, [instance, accounts, sourceType]);
 
     const handleRepoSelect = async (repo) => {
-        // SECURITY FIX: Functional state update
         setFormData(prev => ({ ...prev, repoId: repo.id, repoName: repo.name }));
         setStatus(`Loading ${sourceType} configuration...`);
         try {
             const tokenResponse = await instance.acquireTokenSilent({ ...loginRequest, account: accounts[0] });
             const encodedRepoId = encodeURIComponent(encodeURIComponent(repo.id));
+            
+            // ADJUSTMENT: Relative paths
             const endpoint = sourceType === "azure" 
-                ? `/api/repos/${encodedRepoId}/branches` 
-                : `/api/github/repos/${encodedRepoId}/branches`;
+                ? `api/repos/${encodedRepoId}/branches` 
+                : `api/github/repos/${encodedRepoId}/branches`;
             
             const res = await fetch(endpoint, { headers: { "Authorization": `Bearer ${tokenResponse.accessToken}` } });
             const data = await res.json();
@@ -135,7 +135,9 @@ const PipelineWizard = () => {
         try {
             const tokenResponse = await instance.acquireTokenSilent({ ...loginRequest, account: accounts[0] });
             const encodedRepoId = encodeURIComponent(encodeURIComponent(formData.repoId));
-            const baseUrl = sourceType === "azure" ? `/api/repos/${encodedRepoId}` : `/api/github/repos/${encodedRepoId}`;
+            
+            // ADJUSTMENT: Relative paths
+            const baseUrl = sourceType === "azure" ? `api/repos/${encodedRepoId}` : `api/github/repos/${encodedRepoId}`;
             const res = await fetch(`${baseUrl}/yaml-files?branch=${branchName}`, {
                 headers: { "Authorization": `Bearer ${tokenResponse.accessToken}` }
             });
@@ -146,7 +148,6 @@ const PipelineWizard = () => {
     };
 
     const handleCreatePipeline = async () => {
-        // SECURITY FIX: Final check before submission
         if (nameError || !formData.name || !formData.yamlPath) {
             setStatus("❌ Please correct errors before submitting.");
             return;
@@ -155,7 +156,9 @@ const PipelineWizard = () => {
         setStatus("🚀 Creating pipeline...");
         try {
             const tokenResponse = await instance.acquireTokenSilent({ ...loginRequest, account: accounts[0] });
-            const res = await fetch("/api/pipelines/create", {
+            
+            // ADJUSTMENT: Relative path
+            const res = await fetch("api/pipelines/create", {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "Authorization": `Bearer ${tokenResponse.accessToken}` },
                 body: JSON.stringify({ ...formData, pipelineName: formData.name, sourceType })
