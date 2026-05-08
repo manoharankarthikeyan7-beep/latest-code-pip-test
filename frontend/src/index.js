@@ -17,7 +17,7 @@ const msalInstance = new PublicClientApplication(msalConfig);
 // after a successful login, preventing "Token Leakage" in browser history.
 msalInstance.initialize().then(() => {
     
-    // Optional: Account selection logic
+    // Account selection logic: ensures the app knows which user is logged in
     const accounts = msalInstance.getAllAccounts();
     if (accounts.length > 0) {
         msalInstance.setActiveAccount(accounts[0]);
@@ -35,7 +35,7 @@ msalInstance.initialize().then(() => {
     root.render(
         <React.StrictMode>
             {/* SECURITY FIX: MsalProvider wraps the app to provide a secure 
-              context for all child components (App.js). 
+                context for all child components (App.js). 
             */}
             <MsalProvider instance={msalInstance}>
                 <App />
@@ -45,10 +45,15 @@ msalInstance.initialize().then(() => {
 }).catch(error => {
     // SECURITY FIX: Graceful failure if the auth provider is blocked or misconfigured.
     console.error("MSAL Initialization Failed. Check ClientID or Network.", error);
-    document.getElementById('root').innerHTML = `
-        <div style="padding: 20px; color: #d13438; font-family: 'Segoe UI';">
-            <h2>Authentication Error</h2>
-            <p>Unable to connect to the Identity Provider. Please refresh or contact support.</p>
-        </div>
-    `;
+    const rootElement = document.getElementById('root');
+    if (rootElement) {
+        rootElement.innerHTML = `
+            <div style="padding: 40px; color: #d13438; font-family: 'Segoe UI', Tahoma, sans-serif; text-align: center;">
+                <h2>Authentication Configuration Error</h2>
+                <p>We couldn't initialize the secure login system.</p>
+                <p style="color: #666; font-size: 14px;">Error Details: ${error.message}</p>
+                <button onclick="window.location.reload()" style="padding: 10px 20px; background: #0078d4; color: white; border: none; border-radius: 4px; cursor: pointer;">Retry Login</button>
+            </div>
+        `;
+    }
 });
