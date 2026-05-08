@@ -6,15 +6,14 @@ const jwt = require('jsonwebtoken');
 const jwksClient = require('jwks-rsa');
 const path = require('path');
 const axios = require('axios');
-// ADDED: Native Node modules for HTTPS
-const https = require('https');
-const fs = require('fs');
 require('dotenv').config();
 
 const app = express();
 
 /**
- * SECURITY FIX: Updated Content Security Policy (CSP)
+ * SECURITY CONFIGURATION
+ * In an Org setup, the Ingress handles the outer SSL layer.
+ * We adjust the CSP to allow Microsoft login and your specific domain.
  */
 app.use(
   helmet({
@@ -24,7 +23,8 @@ app.use(
         "connect-src": [
           "'self'", 
           "https://login.microsoftonline.com", 
-          "https://graph.microsoft.com"
+          "https://graph.microsoft.com",
+          "https://dev.commonplat.xyx.io"
         ],
         "script-src": ["'self'", "'unsafe-inline'", "https://login.microsoftonline.com"],
         "frame-src": ["'self'", "https://login.microsoftonline.com"],
@@ -49,8 +49,9 @@ app.use(cors({
     methods: ['GET', 'POST']
 }));
 
+// --- AUTHENTICATION HELPERS ---
 const getAdoHeader = () => {
-    const pat = process.env.DEVOPS_PAT;
+    const pat = process.env.DEVOPS_PAT; // Ensure this matches your Vault name
     return pat ? `Basic ${Buffer.from(`:${pat}`).toString('base64')}` : null;
 };
 
@@ -58,7 +59,6 @@ const getGitHubHeader = () => {
     return process.env.GITHUB_TOKEN ? `token ${process.env.GITHUB_TOKEN}` : null;
 };
 
-// --- AUTHENTICATION ---
 const client = jwksClient({
   jwksUri: `https://login.microsoftonline.com/${process.env.AZURE_TENANT_ID}/discovery/v2.0/keys`,
   cache: true,
@@ -240,22 +240,20 @@ app.post('/api/pipelines/create', validateToken, async (req, res) => {
     }
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
-app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+// --- STATIC FILE SERVING ---
+// Ensure your Dockerfile copies the React build into the 'public' folder
+const buildPath = path.join(__dirname, 'public');
+app.use(express.static(buildPath));
 
-// --- UPDATED SECURE LISTENER ---
+// Handle React Routing
+app.get('*', (req, res) => {
+  res.sendFile(path.join(buildPath, 'index.html'));
+});
+
+// --- SERVER LISTENER ---
 const PORT = process.env.PORT || 8080;
 
-try {
-    const options = {
-        key: fs.readFileSync(path.join(__dirname, 'key.pem')),
-        cert: fs.readFileSync(path.join(__dirname, 'cert.pem'))
-    };
-
-    https.createServer(options, app).listen(PORT, '0.0.0.0', () => {
-        console.log(`Secured server running on port ${PORT}`);
-    });
-} catch (err) {
-    console.error("ERROR: Could not find key.pem or cert.pem in the backend directory.");
-    process.exit(1);
-}
+// Listen on HTTP; Ingress handles the outer HTTPS
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on port ${PORT}`);
+});
